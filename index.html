@@ -1,0 +1,341 @@
+# cay-thong01<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cây thông Noel 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 25%, #12294a 0%, #07101f 58%, #03060c 100%);
+      font-family: system-ui, -apple-system, sans-serif;
+      cursor: grab;
+    }
+    body:active { cursor: grabbing; }
+    .hud {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      color: rgba(255, 248, 225, 0.85);
+      font-size: 13px;
+      letter-spacing: 0.4px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: rgba(10, 20, 38, 0.55);
+      border: 1px solid rgba(255, 225, 150, 0.22);
+      backdrop-filter: blur(8px);
+      pointer-events: none;
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="hud">Kéo chuột để xoay · Cuộn để zoom · Click để bùng nổ ánh sáng</div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x060c18, 0.025);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 120);
+    camera.position.set(0, 6.2, 16.5);
+    camera.lookAt(0, 5.4, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.body.appendChild(renderer.domElement);
+
+    const root = new THREE.Group();
+    scene.add(root);
+
+    // Texture hạt phát sáng mềm
+    function createGlowTexture() {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(0.25, "rgba(255,255,255,0.85)");
+      grad.addColorStop(0.6, "rgba(255,255,255,0.2)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(c);
+    }
+    const glowTex = createGlowTexture();
+
+    // 1. Hạt lá thông xoắn ốc 3D
+    const leafCount = 4600;
+    const leafPos = new Float32Array(leafCount * 3);
+    const leafCol = new Float32Array(leafCount * 3);
+    const leafBase = new Float32Array(leafCount * 3);
+
+    const palette = [
+      new THREE.Color("#18b86b"),
+      new THREE.Color("#29e38a"),
+      new THREE.Color("#0e7c4b"),
+      new THREE.Color("#7cf7b8")
+    ];
+
+    const height = 10.5;
+    for (let i = 0; i < leafCount; i++) {
+      const t = Math.pow(i / leafCount, 0.88);
+      const y = t * height;
+      const radius = (1 - t) * 4.35 * (0.82 + 0.22 * Math.sin(t * 26));
+      const angle = t * 34 + (i % 5) * ((Math.PI * 2) / 5) + (Math.random() - 0.5) * 0.25;
+      const jitter = (Math.random() - 0.5) * 0.35;
+
+      const x = Math.cos(angle) * (radius + jitter);
+      const z = Math.sin(angle) * (radius + jitter);
+
+      leafPos[i * 3] = leafBase[i * 3] = x;
+      leafPos[i * 3 + 1] = leafBase[i * 3 + 1] = y;
+      leafPos[i * 3 + 2] = leafBase[i * 3 + 2] = z;
+
+      const col = palette[i % palette.length].clone().multiplyScalar(0.75 + Math.random() * 0.5);
+      leafCol[i * 3] = col.r;
+      leafCol[i * 3 + 1] = col.g;
+      leafCol[i * 3 + 2] = col.b;
+    }
+
+    const leafGeo = new THREE.BufferGeometry();
+    leafGeo.setAttribute("position", new THREE.BufferAttribute(leafPos, 3));
+    leafGeo.setAttribute("color", new THREE.BufferAttribute(leafCol, 3));
+
+    const leafMat = new THREE.PointsMaterial({
+      size: 0.24,
+      map: glowTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const treeLeaves = new THREE.Points(leafGeo, leafMat);
+    root.add(treeLeaves);
+
+    // 2. Dải ruy băng vàng & đỏ quấn quanh cây
+    const ribbonCount = 1200;
+    const ribPos = new Float32Array(ribbonCount * 3);
+    const ribCol = new Float32Array(ribbonCount * 3);
+    const cGold = new THREE.Color("#ffd166");
+    const cRed = new THREE.Color("#ff4d6d");
+
+    for (let i = 0; i < ribbonCount; i++) {
+      const t = i / ribbonCount;
+      const y = t * height;
+      const r = (1 - t) * 4.55 + 0.12;
+      const angle = t * Math.PI * 11;
+      ribPos[i * 3] = Math.cos(angle) * r;
+      ribPos[i * 3 + 1] = y;
+      ribPos[i * 3 + 2] = Math.sin(angle) * r;
+
+      const col = i % 7 === 0 ? cRed : cGold;
+      ribCol[i * 3] = col.r;
+      ribCol[i * 3 + 1] = col.g;
+      ribCol[i * 3 + 2] = col.b;
+    }
+    const ribGeo = new THREE.BufferGeometry();
+    ribGeo.setAttribute("position", new THREE.BufferAttribute(ribPos, 3));
+    ribGeo.setAttribute("color", new THREE.BufferAttribute(ribCol, 3));
+    const ribbon = new THREE.Points(ribGeo, new THREE.PointsMaterial({
+      size: 0.26,
+      map: glowTex,
+      vertexColors: true,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    root.add(ribbon);
+
+    // 3. Quả châu lấp lánh
+    const ornaments = [];
+    const ornColors = [0xff4d6d, 0xffbe0b, 0x3a86ff, 0xf72585, 0x80ffdb];
+    const ornGeo = new THREE.SphereGeometry(0.18, 16, 16);
+    for (let i = 0; i < 65; i++) {
+      const t = 0.12 + (i / 65) * 0.82;
+      const y = t * height;
+      const r = (1 - t) * 4.15;
+      const angle = i * 2.39996;
+      const mat = new THREE.MeshStandardMaterial({
+        color: ornColors[i % ornColors.length],
+        emissive: ornColors[i % ornColors.length],
+        emissiveIntensity: 0.55,
+        roughness: 0.2,
+        metalness: 0.85
+      });
+      const mesh = new THREE.Mesh(ornGeo, mat);
+      mesh.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
+      root.add(mesh);
+      ornaments.push({ mesh, phase: i * 0.7 });
+    }
+
+    // 4. Ngôi sao 5 cánh trên đỉnh
+    const starShape = new THREE.Shape();
+    const spikes = 5, outerR = 0.95, innerR = 0.42;
+    for (let i = 0; i < spikes * 2; i++) {
+      const rad = i % 2 === 0 ? outerR : innerR;
+      const a = (i * Math.PI) / spikes - Math.PI / 2;
+      const x = Math.cos(a) * rad;
+      const y = Math.sin(a) * rad;
+      if (i === 0) starShape.moveTo(x, y);
+      else starShape.lineTo(x, y);
+    }
+    starShape.closePath();
+
+    const starGeo = new THREE.ExtrudeGeometry(starShape, {
+      depth: 0.28,
+      bevelEnabled: true,
+      bevelThickness: 0.1,
+      bevelSize: 0.08,
+      bevelSegments: 3
+    });
+    starGeo.center();
+    const starMat = new THREE.MeshStandardMaterial({
+      color: 0xfff099,
+      emissive: 0xffb703,
+      emissiveIntensity: 1.6,
+      roughness: 0.15,
+      metalness: 0.7
+    });
+    const star = new THREE.Mesh(starGeo, starMat);
+    star.position.set(0, height + 0.75, 0);
+    root.add(star);
+
+    // 5. Vòng sáng nền chân cây
+    const ringGeo = new THREE.RingGeometry(3.8, 4.9, 64);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x64dfdf,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.25
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -0.15;
+    root.add(ring);
+
+    // 6. Tuyết rơi 3D
+    const snowCount = 1500;
+    const snowPos = new Float32Array(snowCount * 3);
+    for (let i = 0; i < snowCount; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 34;
+      snowPos[i * 3 + 1] = Math.random() * 24;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 34;
+    }
+    const snowGeo = new THREE.BufferGeometry();
+    snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
+    const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
+      size: 0.2,
+      color: 0xffffff,
+      map: glowTex,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    }));
+    scene.add(snow);
+
+    // Ánh sáng
+    scene.add(new THREE.AmbientLight(0x88b4ff, 0.8));
+    const pointLight = new THREE.PointLight(0xffd166, 3.5, 28);
+    pointLight.position.set(0, height + 1, 2);
+    scene.add(pointLight);
+
+    // Tương tác chuột
+    let isDragging = false, prevX = 0, prevY = 0;
+    let rotY = 0, targetRotY = 0, rotX = 0.08, targetRotX = 0.08;
+    let burst = 0;
+
+    window.addEventListener("pointerdown", (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      burst = 1.0;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      targetRotY += (e.clientX - prevX) * 0.008;
+      targetRotX = THREE.MathUtils.clamp(targetRotX + (e.clientY - prevY) * 0.004, -0.25, 0.55);
+      prevX = e.clientX;
+      prevY = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { isDragging = false; });
+    window.addEventListener("wheel", (e) => {
+      camera.position.z = THREE.MathUtils.clamp(camera.position.z + e.deltaY * 0.01, 9, 28);
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      const elapsed = clock.getElapsedTime();
+      burst *= 0.94;
+
+      if (!isDragging) targetRotY += 0.0045;
+      rotY += (targetRotY - rotY) * 0.08;
+      rotX += (targetRotX - rotX) * 0.08;
+      root.rotation.y = rotY;
+      root.rotation.x = rotX;
+
+      // Hiệu ứng bung hạt khi click
+      const posAttr = leafGeo.attributes.position;
+      for (let i = 0; i < leafCount; i++) {
+        const bx = leafBase[i * 3];
+        const by = leafBase[i * 3 + 1];
+        const bz = leafBase[i * 3 + 2];
+        const scale = 1 + burst * 0.14 * Math.sin(elapsed * 4 + i * 0.1);
+        posAttr.array[i * 3] = bx * scale;
+        posAttr.array[i * 3 + 1] = by + Math.sin(elapsed * 2 + i) * 0.03;
+        posAttr.array[i * 3 + 2] = bz * scale;
+      }
+      posAttr.needsUpdate = true;
+
+      star.rotation.y = elapsed * 1.4;
+      star.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.08 + burst * 0.25);
+
+      for (const o of ornaments) {
+        const pulse = 0.45 + 0.65 * Math.sin(elapsed * 3.5 + o.phase);
+        o.mesh.material.emissiveIntensity = pulse + burst * 1.2;
+      }
+
+      // Tuyết rơi
+      const sArr = snowGeo.attributes.position.array;
+      for (let i = 0; i < snowCount; i++) {
+        sArr[i * 3 + 1] -= 0.045 + (i % 5) * 0.008;
+        sArr[i * 3] += Math.sin(elapsed + i) * 0.012;
+        if (sArr[i * 3 + 1] < -2) {
+          sArr[i * 3 + 1] = 22;
+          sArr[i * 3] = (Math.random() - 0.5) * 34;
+        }
+      }
+      snowGeo.attributes.position.needsUpdate = true;
+
+      ring.rotation.z = elapsed * 0.35;
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>
